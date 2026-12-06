@@ -2,9 +2,11 @@
 
 Use the HTTPS base URL for your assigned BridgePay API Gateway environment. To try the examples, use an authorized sandbox with a provisioned ECR login and sandbox merchant, store, and terminal IDs. The credentials, IDs, and responses below are illustrative.
 
+**A valid ECR bearer token is required to submit a sale and look up its status.** Get the token before calling `POST /payments/pay` or `GET /payments/{payment_id}`.
+
 ## 1. Get an access token
 
-Exchange the register's ECR ID and password for a token.
+Exchange the register's ECR ID and password at `POST /auth/token`. This request uses the register credentials in the JSON body.
 
 ```http
 POST /auth/token
@@ -28,7 +30,7 @@ A successful request returns HTTP 200 with `Cache-Control: no-store`.
 }
 ```
 
-Keep the password and token out of logs. Send the token in the `Authorization: Bearer <access-token>` header for sale creation and status lookup. Obtain a fresh token when it expires.
+Keep the password and token out of logs. Send `Authorization: Bearer <access-token>` on each sale submission and status lookup. A missing, invalid, or expired token returns HTTP 401. Obtain a fresh token when it expires.
 
 ## 2. Submit the sale
 
@@ -107,7 +109,7 @@ The application records the payment and claims dispatch before publishing the te
 
 The examples follow the checked-in API contract and handler models. The implementation expects whole cents although the Gateway schema declares `amount` as a number. The request includes `invoice_id` because the Gateway schema requires it while the application accepts its omission. The Gateway spec lists lookup response codes and the application model defines the response body.
 
-Token issuance and authenticated route handling are covered by local tests with mocked dependencies. Live Gateway behavior and end-to-end sale approval, decline, timeout, and recovery through the PAX terminal still need sandbox verification. The API requires an ECR bearer token for payment event updates, and the checked-in worker does not send one on its callback. If the API rejects that update, the lookup can remain `IN_PROGRESS` after terminal approval. Reconcile the terminal result before retrying the sale.
+Token issuance and authenticated route handling are covered by local tests with mocked dependencies. Live Gateway behavior and end-to-end sale approval, decline, timeout, and recovery through the PAX terminal still need sandbox verification. If the status stays `IN_PROGRESS` beyond your timeout, follow the uncertain-outcome guidance above before retrying the sale.
 
 ## More payment operations
 
