@@ -100,6 +100,8 @@ paths:
       responses:
         "200":
           description: Payment found
+          schema:
+            $ref: "#/definitions/PaymentStatusResponse"
         "404":
           description: Payment not found
 
@@ -258,6 +260,82 @@ paths:
           description: Internal server error
 
 definitions:
+  PaymentStatusResponse:
+    type: object
+    required:
+      - merchant_id
+      - store_id
+      - terminal_id
+      - status
+      - void_requested
+      - amount
+      - timestamps
+    properties:
+      merchant_id:
+        type: string
+      store_id:
+        type: string
+      terminal_id:
+        type: string
+      type:
+        type: string
+        x-nullable: true
+      operation:
+        type: string
+        x-nullable: true
+      invoice_id:
+        type: string
+        x-nullable: true
+      ecr_reference_number:
+        type: string
+        x-nullable: true
+      status:
+        type: string
+        enum: [IN_PROGRESS, APPROVED, DECLINED, FAILED, CANCELED, SETTLED, VOIDED, REFUNDED, SETTLEMENT_EXCEPTION]
+      void_requested:
+        type: boolean
+        description: True when a void request has been recorded for this payment. Terminal completion is reported by the payment status when available.
+      amount:
+        type: object
+        required: [currency]
+        properties:
+          amount:
+            type: integer
+            minimum: 0
+            x-nullable: true
+          currency:
+            type: string
+          debitCredit:
+            type: string
+            enum: [DEBIT, CREDIT]
+            x-nullable: true
+      response_code:
+        type: string
+        x-nullable: true
+      response_message:
+        type: string
+        x-nullable: true
+      balance_cents:
+        type: integer
+        x-nullable: true
+      last4:
+        type: string
+        x-nullable: true
+      timestamps:
+        type: object
+        required: [created_at, updated_at]
+        properties:
+          created_at:
+            type: string
+            format: date-time
+          updated_at:
+            type: string
+            format: date-time
+          dispatched_at:
+            type: string
+            format: date-time
+            x-nullable: true
+
   RsaJsonWebKey:
     type: object
     required:
