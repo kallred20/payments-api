@@ -57,7 +57,13 @@ def get_payment(payment_id: str):
             last4,
             created_at,
             updated_at,
-            dispatched_at
+            dispatched_at,
+            EXISTS (
+                SELECT 1
+                FROM payment_events
+                WHERE payment_events.payment_id = payments.payment_id
+                  AND event_type = 'VOID_REQUESTED'
+            ) AS void_requested
         FROM payments
         WHERE payment_id = %s
         LIMIT 1
@@ -88,7 +94,8 @@ def get_payment(payment_id: str):
         last4,
         created_at,
         updated_at,
-        dispatched_at
+        dispatched_at,
+        void_requested,
     ) = row
 
     return StatusResponse(
@@ -100,6 +107,7 @@ def get_payment(payment_id: str):
         invoice_id=invoice_id,
         ecr_reference_number=ecr_reference_number,
         status=status,
+        void_requested=void_requested,
         amount=AmountResponse(
             amount=amount,
             currency="USD",
