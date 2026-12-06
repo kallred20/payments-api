@@ -102,6 +102,7 @@ class StatusResponse(BaseModel):
         "REFUNDED",
         "SETTLEMENT_EXCEPTION",
     ]
+    void_requested: bool
     amount: AmountResponse
     response_code: Optional[str] = None
     response_message: Optional[str] = None

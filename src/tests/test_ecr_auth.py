@@ -2,6 +2,7 @@ import base64
 import json
 import logging
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -193,6 +194,30 @@ def test_valid_token_reaches_existing_handler(
         database.assert_called_once()
     publish.assert_not_called()
     assert token not in caplog.text
+
+
+@pytest.mark.parametrize("void_requested", [False, True])
+def test_payment_lookup_returns_recorded_void_request(
+    void_requested, client, handlers, token_factory
+):
+    database, _, publish = handlers
+    cursor = database.return_value.cursor.return_value
+    timestamp = datetime.fromtimestamp(0, tz=timezone.utc)
+    cursor.fetchone.return_value = (
+        "merchant-1", "store-1", "terminal-1", "SALE", "PAY", "invoice-1",
+        "ref-1", "APPROVED", 1234, "CREDIT", None, None, None, "1234",
+        timestamp, timestamp, timestamp, void_requested,
+    )
+
+    response = client.get(
+        "/payments/payment-1",
+        headers={"Authorization": f"Bearer {token_factory()}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["void_requested"] is void_requested
+    assert response.json()["status"] == "APPROVED"
+    publish.assert_not_called()
 
 
 @pytest.mark.parametrize("changes,missing", [
