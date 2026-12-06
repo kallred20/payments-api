@@ -18,7 +18,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from google.cloud import kms_v1
 
-from app import ecr_auth
+from app import ecr_auth, reports
 from app.model.auth import TokenResponse
 from app.settings import get_ecr_jwt_settings
 
@@ -29,6 +29,12 @@ ECR_ID = "register-001"
 PAY_BODY = {
     "merchant_id": "merchant-1", "store_id": "store-1", "terminal_id": "terminal-1",
     "ecr_reference_number": "reference-1", "amount": 100, "idempotency_key": "idempotency-key-1",
+}
+REPORT_BODY = {
+    "report_id": "993a0d73-fdbc-4e12-a9f2-3110a6cf60b1",
+    "terminal_id": "terminal-1",
+    "report_name": "batch_history",
+    "payload": {"batches": [{"batch_number": "0042", "settlement_date": "20261205230000"}]},
 }
 PROTECTED = [
     ("GET", "/payments/{payment_id}", "/payments/payment-1", None),
@@ -47,6 +53,7 @@ PROTECTED = [
     ("POST", "/payments/{payment_id}/return", "/payments/payment-1/return", {
         "ecr_reference_number": "return-reference-1",
     }),
+    ("POST", "/reports", "/reports", REPORT_BODY),
 ]
 
 
@@ -125,6 +132,7 @@ def handlers(main, monkeypatch):
     })
     publish = MagicMock()
     monkeypatch.setattr(main, "get_conn", database)
+    monkeypatch.setattr(reports, "get_conn", database)
     monkeypatch.setattr(main, "create_gift_payment", gift)
     monkeypatch.setattr(main, "publish_payment_command", publish)
     return database, gift, publish
@@ -165,6 +173,8 @@ def test_valid_token_reaches_existing_handler(
         cursor.fetchone.return_value = (5,)
         cursor.fetchall.return_value = []
         cursor.rowcount = 3
+    elif path == "/reports":
+        cursor.fetchone.return_value = (42,)
     token = token_factory()
     response = client.request(method, url, json=body, headers={"Authorization": f"Bearer {token}"})
     assert observed_states[-1]["ecr_id"] == ECR_ID
@@ -186,6 +196,13 @@ def test_valid_token_reaches_existing_handler(
     elif path == "/terminals/{terminal_id}/batch-sync":
         assert response.status_code == 200
         assert response.json()["updated_count"] == 3
+        database.return_value.commit.assert_called_once()
+    elif path == "/reports":
+        assert response.status_code == 200
+        assert response.json() == {"id": 42}
+        params = cursor.execute.call_args.args[1]
+        assert params[:3] == (body["report_id"], body["terminal_id"], body["report_name"])
+        assert json.loads(params[3]) == body["payload"]
         database.return_value.commit.assert_called_once()
     else:
         # Preserve the handler's own missing-payment response after auth.
@@ -377,6 +394,26 @@ def test_jwks_key_failure_is_generic(client, key_lookup):
     response = client.get("/.well-known/jwks.json")
     assert response.status_code == 503
     assert response.json() == {"detail": "Authentication service unavailable"}
+
+
+@pytest.mark.parametrize("body", [
+    {**REPORT_BODY, "payload": {"batches": [], "account_information": {"track": "do-not-retain"}}},
+    {**REPORT_BODY, "report_name": "batch_totals"},
+    {**REPORT_BODY, "report_id": "not-a-uuid"},
+])
+def test_report_rejects_invalid_payload(client, handlers, token_factory, body):
+    response = client.post("/reports", json=body, headers={"Authorization": f"Bearer {token_factory()}"})
+    assert response.status_code == 422
+    assert "do-not-retain" not in response.text
+    handlers[0].assert_not_called()
+
+
+def test_existing_report_id_returns_conflict_for_different_data(client, handlers, token_factory):
+    database, _, _ = handlers
+    response = client.post("/reports", json=REPORT_BODY, headers={"Authorization": f"Bearer {token_factory()}"})
+    assert response.status_code == 409
+    database.return_value.rollback.assert_called_once()
+    database.return_value.commit.assert_not_called()
 
 
 def test_openapi_security_matches_route_dependencies(main):

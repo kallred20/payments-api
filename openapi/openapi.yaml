@@ -88,6 +88,30 @@ paths:
         "200":
           description: OK
 
+  /reports:
+    post:
+      operationId: saveTerminalReport
+      summary: Save a POSLink terminal report
+      security:
+        - ecr_jwt: []
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: "#/definitions/TerminalReportRequest"
+      responses:
+        "200":
+          description: Report stored or a matching retry already stored
+          schema:
+            $ref: "#/definitions/TerminalReportResponse"
+        "401":
+          description: Invalid or missing ECR bearer token
+        "409":
+          description: The report ID was reused with different data
+        "422":
+          description: Invalid report request or payload
+
   /payments/{payment_id}:
     get:
       operationId: getPayment
@@ -260,6 +284,104 @@ paths:
           description: Internal server error
 
 definitions:
+  TerminalReportRequest:
+    type: object
+    additionalProperties: false
+    required: [report_id, terminal_id, report_name, payload]
+    properties:
+      report_id:
+        type: string
+        format: uuid
+        description: Worker-generated UUID. Reuse it with the same body when retrying.
+      terminal_id:
+        type: string
+        minLength: 1
+        maxLength: 64
+      report_name:
+        type: string
+        enum: [batch_history, batch_totals, settlement_failure]
+      payload:
+        $ref: "#/definitions/TerminalReportPayload"
+
+  TerminalReportPayload:
+    type: object
+    additionalProperties: false
+    description: For batch_history provide batches. For batch_totals provide batch_number and timestamp with any available totals. For settlement_failure provide the available approved reference and error fields.
+    properties:
+      batches:
+        type: array
+        maxItems: 7
+        items:
+          type: object
+          additionalProperties: false
+          required: [batch_number, settlement_date]
+          properties:
+            batch_number:
+              type: string
+            settlement_date:
+              type: string
+              pattern: "^[0-9]{14}$"
+      batch_number:
+        type: string
+      timestamp:
+        type: string
+        pattern: "^[0-9]{14}$"
+      credit_count:
+        type: integer
+        format: int64
+      credit_amount:
+        type: integer
+        format: int64
+      debit_count:
+        type: integer
+        format: int64
+      debit_amount:
+        type: integer
+        format: int64
+      ebt_count:
+        type: integer
+        format: int64
+      ebt_amount:
+        type: integer
+        format: int64
+      gift_count:
+        type: integer
+        format: int64
+      gift_amount:
+        type: integer
+        format: int64
+      loyalty_count:
+        type: integer
+        format: int64
+      loyalty_amount:
+        type: integer
+        format: int64
+      cash_count:
+        type: integer
+        format: int64
+      cash_amount:
+        type: integer
+        format: int64
+      ecr_reference_number:
+        type: string
+      host_reference_number:
+        type: string
+      terminal_reference_number:
+        type: string
+      host_response_code:
+        type: string
+      amount:
+        type: integer
+        format: int64
+
+  TerminalReportResponse:
+    type: object
+    required: [id]
+    properties:
+      id:
+        type: integer
+        format: int64
+
   PaymentStatusResponse:
     type: object
     required:

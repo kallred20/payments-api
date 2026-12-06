@@ -226,3 +226,17 @@ security policy with its FastAPI dependency, reject invalid tokens before databa
 or payment calls, exercise the existing handlers with valid tokens, check request
 context and Gateway header precedence, and confirm the public endpoints work
 without an ECR token. All keys and cloud calls are mocked in tests.
+
+## Terminal report ingestion
+
+Apply [001_terminal_reports.sql](../deploy/migrations/001_terminal_reports.sql)
+to the target database before enabling collection. Grant the API database role
+access to the table and its identity sequence if it uses a separate migration
+role. Deploy the API, then publish the updated
+[Gateway OpenAPI contract](../openapi/openapi.yaml).
+
+The worker posts to `POST /reports` with its ECR bearer token. Each upload
+contains `report_id`, `terminal_id`, `report_name`, and an allowlisted
+`payload`. Retries reuse the original UUID and body and return the same row ID.
+Reusing a UUID with different contents returns HTTP 409. Report ingestion
+does not update the payment's settlement status.

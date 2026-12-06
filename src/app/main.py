@@ -12,10 +12,12 @@ from app.model.payments import *
 from app.model.payment_state import ALLOWED_TRANSITIONS
 from app.db import get_conn
 from app.pubsub import publish_payment_command
+from app.reports import router as reports_router
 from app.service.gift_payments import create_gift_payment
 
 app = FastAPI()
 app.include_router(auth_router)
+app.include_router(reports_router)
 logger = logging.getLogger(__name__)
 
 
