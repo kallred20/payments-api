@@ -1,5 +1,7 @@
 # payments-api
 
+See the [ECR sale quickstart](../docs/ecr-sale-quickstart.md) for authentication, sale submission, and status lookup.
+
 `POST /auth/token` accepts JSON containing `username` (the register's `ecr_id`)
 and `password`. Enabled registers with valid Argon2id credentials receive:
 
